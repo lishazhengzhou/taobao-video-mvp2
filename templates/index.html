@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>淘宝视频提取版</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, "Microsoft YaHei", sans-serif;
+      background: #f6f6f6;
+      color: #222;
+    }
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 4px 18px rgba(0,0,0,0.05);
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0 0 16px;
+      font-size: 26px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 120px;
+      resize: vertical;
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 15px;
+      outline: none;
+    }
+    .row {
+      display: flex;
+      gap: 12px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+    button {
+      border: none;
+      border-radius: 12px;
+      padding: 12px 20px;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .primary {
+      background: #a32626;
+      color: #fff;
+    }
+    .secondary {
+      background: #eee;
+      color: #333;
+    }
+    .label {
+      font-weight: bold;
+      margin: 14px 0 8px;
+    }
+    .video-item, .img-item {
+      margin-bottom: 12px;
+      padding: 12px;
+      border: 1px solid #eee;
+      border-radius: 12px;
+    }
+    video {
+      width: 100%;
+      max-width: 520px;
+      border-radius: 12px;
+      background: #000;
+    }
+    .img-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 10px;
+    }
+    .img-grid img {
+      width: 100%;
+      border-radius: 10px;
+      display: block;
+    }
+    .muted {
+      color: #666;
+      font-size: 14px;
+    }
+    pre {
+      white-space: pre-wrap;
+      word-break: break-all;
+      background: #fafafa;
+      border-radius: 12px;
+      padding: 12px;
+      border: 1px solid #eee;
+    }
+    a {
+      color: #6b46c1;
+      text-decoration: none;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>淘宝视频提取版</h1>
+      <div class="muted">粘贴淘宝商品链接，尝试提取主图视频、图片和标题。</div>
+      <textarea id="url" placeholder="请输入淘宝商品链接"></textarea>
+      <div class="row">
+        <button class="primary" onclick="handleParse()">一键提取</button>
+        <button class="secondary" onclick="pasteText()">粘贴链接</button>
+      </div>
+    </div>
+
+    <div class="card" id="result" style="display:none;">
+      <div class="label">标题</div>
+      <pre id="titleBox"></pre>
+
+      <div class="label">视频</div>
+      <div id="videoBox"></div>
+
+      <div class="label">图片</div>
+      <div id="imageBox"></div>
+
+      <div class="label">源链接</div>
+      <pre id="sourceBox"></pre>
+    </div>
+  </div>
+
+  <script>
+    async function pasteText() {
+      try {
+        const text = await navigator.clipboard.readText();
+        document.getElementById("url").value = text || "";
+      } catch (e) {
+        alert("无法读取剪贴板，请手动粘贴");
+      }
+    }
+
+    function escapeHtml(str) {
+      return (str || "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#39;");
+    }
+
+    async function handleParse() {
+      const url = document.getElementById("url").value.trim();
+      if (!url) {
+        alert("请先输入淘宝链接");
+        return;
+      }
+
+      const res = await fetch("/api/parse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url })
+      });
+
+      const json = await res.json();
+
+      if (!json.success) {
+        alert(json.message || "提取失败");
+        return;
+      }
+
+      const data = json.data || {};
+      document.getElementById("result").style.display = "block";
+      document.getElementById("titleBox").textContent = data.title || "暂无标题";
+      document.getElementById("sourceBox").textContent = data.source_url || "";
+
+      const videoBox = document.getElementById("videoBox");
+      if (data.videos && data.videos.length) {
+        videoBox.innerHTML = data.videos.map((v, idx) => `
+          <div class="video-item">
+            <div>视频 ${idx + 1}</div>
+            <video controls src="${escapeHtml(v)}"></video>
+            <div style="margin-top:8px;">
+              <a href="${escapeHtml(v)}" target="_blank">打开视频链接</a>
+            </div>
+          </div>
+        `).join("");
+      } else {
+        videoBox.innerHTML = `<div class="muted">没有提取到视频。这个商品可能没有主图视频，或者该页面需要更完整的登录态。</div>`;
+      }
+
+      const imageBox = document.getElementById("imageBox");
+      if (data.images && data.images.length) {
+        imageBox.innerHTML = `
+          <div class="img-grid">
+            ${data.images.map(img => `
+              <div class="img-item">
+                <img src="${escapeHtml(img)}" alt="商品图">
+                <div style="margin-top:6px;">
+                  <a href="${escapeHtml(img)}" target="_blank">打开图片</a>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        `;
+      } else {
+        imageBox.innerHTML = `<div class="muted">没有提取到图片。</div>`;
+      }
+    }
+  </script>
+</body>
+</html>
